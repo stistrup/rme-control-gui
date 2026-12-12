@@ -68,3 +68,11 @@ pub fn set_alsa_volume(state: State<AppState>, control_name: String, volume: i32
     let card_number = &state.alsa_card_number;
     volume::set_volume(&card_number, &control_name, volume)
 }
+#[tauri::command]
+pub fn nudge_outputs(state: State<AppState>, control_names: Vec<String>) -> Result<(), String> {
+    let card_number = &state.alsa_card_number;
+    for control_name in &control_names {
+        volume::nudge_volume(card_number, control_name)?;
+    }
+    Ok(())
+}

@@ -315,6 +315,16 @@ export class RmeService {
     }
   }
 
+  // Driver bug workaround: re-applies every output's current volume after a gain change.
+  public nudgeOutputs = async () => {
+    const controlNames = this.store.outputs.flatMap(out => [out.controlNameLeft, out.controlNameRight])
+    try {
+      await invoke("nudge_outputs", { controlNames });
+    } catch (error) {
+      console.error("Failed to nudge outputs:", error);
+    }
+  }
+
   public setPadState = async (inputIndex: number, newState: boolean) => {
     if (inputIndex > this.store.soundCardConfig.inputs.length) return
     if (!this.store.soundCardConfig.inputs[inputIndex].switchNames.phantom) {

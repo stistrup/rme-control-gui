@@ -46,6 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             alsa::controller::set_alsa_volume,
             alsa::controller::get_input_gain,
             alsa::controller::set_input_gain,
+            alsa::controller::nudge_outputs,
             alsa::controller::get_line_input_sensitivity,
             alsa::controller::set_line_input_sensitivity,
             alsa::controller::get_pad_state,

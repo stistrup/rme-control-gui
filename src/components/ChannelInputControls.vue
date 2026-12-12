@@ -4,7 +4,7 @@ import ChannelInputSwitches from './ChannelInputSwitches.vue';
 import Knob from './Knob.vue';
 import { RmeService } from "../services/RmeService";
 import { useRmeStore } from "../stores/rmeStore";
-import { AlsaInput, InputType, OutputType } from "../types/config.types";
+import { AlsaInput, InputType } from "../types/config.types";
 
 const props = defineProps<{
   input: AlsaInput;
@@ -33,26 +33,28 @@ const getInputGain = async () => {
   return gain ?? null
 }
 
-const setInputGain = async (newValue: number) => {
-  if (props.input.type === InputType.LINE) newValue = newValue * 2
-  if (!props.input.switchNames.gain) return
-  rmeService?.setInputGain(props.input.switchNames.gain, newValue)
+// Driver bug: setting input gain throws the output volumes off until they are moved
+// (happens in alsamixer too). Once gain changes settle (drag or scroll wheel),
+// nudge every output a step down and back from its real ALSA value, like rme-control-cli does.
+const NUDGE_DELAY_MS = 250
+let pendingGain: Promise<unknown> = Promise.resolve()
+let nudgeTimer: ReturnType<typeof setTimeout> | undefined
+
+const scheduleOutputNudge = () => {
+  clearTimeout(nudgeTimer)
+  nudgeTimer = setTimeout(async () => {
+    await pendingGain.catch(() => {})
+    await rmeService?.nudgeOutputs()
+  }, NUDGE_DELAY_MS)
 }
 
-// FIXME:
-// This is the dumbest fix. When setting gain. Somehow headphones volume also gets set to around -10 db.
-// (Regardless if gain is set directly in alsamixer or through gui. Issue persist outside this app)
-// On top of that, if i instantly just set the headphones to what it was just before, it doesn't always stick.
-// But setting it first to 1 db under it's actual value, followed by the actual value it works..
-// However, very notisable "stuttering" in the headphones
-const resetHeadphones = () => {
-  const hpOutput = rmeStore.outputs.find(out => out.type === OutputType.HEADPHONES)
-  if (!hpOutput) return
-  const hpVolume = rmeStore.mainVolumes[hpOutput.controlNameLeft]
-  if (!hpVolume) return
-  const dumbestFixEver = hpVolume.left - 1
-  rmeService?.setAlsaVolumeStereo(hpOutput.controlNameLeft, hpOutput.controlNameRight, dumbestFixEver)
-  rmeService?.setAlsaVolumeStereo(hpOutput.controlNameLeft, hpOutput.controlNameRight, hpVolume.left)
+const setInputGain = (newValue: number) => {
+  if (props.input.type === InputType.LINE) newValue = newValue * 2
+  if (!props.input.switchNames.gain || !rmeService) return
+  const gainName = props.input.switchNames.gain
+  // Chain gain writes so they apply in order and the nudge always runs after the last one
+  pendingGain = pendingGain.catch(() => {}).then(() => rmeService.setInputGain(gainName, newValue))
+  scheduleOutputNudge()
 }
 
 const setPhantomState = async () => {
@@ -160,7 +162,6 @@ onMounted(async () => {
       :size="60"
       :step="props.input.type === InputType.LINE ? 0.5 : 1"
       @newValue="setInputGain"
-      @knob-released="resetHeadphones"
     />
   </div>
 </template>

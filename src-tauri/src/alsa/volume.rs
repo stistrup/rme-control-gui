@@ -36,3 +36,12 @@ pub fn get_volume(card_index: &str, control_name: &str) -> Result<i32, String> {
         Err(String::from_utf8_lossy(&output.stderr).to_string())
     }
 }
+// Driver bug workaround: setting input gain leaves the outputs in a weird state
+// (volume jumps) until they are moved. Moving each one down a raw step and back,
+// based on its actual ALSA value, restores it. Same approach as rme-control-cli.
+pub fn nudge_volume(card_index: &str, control_name: &str) -> Result<(), String> {
+    let raw = get_volume(card_index, control_name)?;
+    let nudge = if raw > 0 { raw - 1 } else { 1 };
+    set_volume(card_index, control_name, nudge)?;
+    set_volume(card_index, control_name, raw)
+}
